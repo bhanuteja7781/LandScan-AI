@@ -1,0 +1,371 @@
+{% extends "mapper/base.html" %}
+{% load static %}
+
+{% block title %}Workspace — LandScan{% endblock %}
+{% block body_class %}h-full w-full overflow-hidden bg-slate-100 text-slate-900 antialiased{% endblock %}
+
+{% block content %}
+<!-- FULL-BLEED 100vw x 100vh INTERACTIVE MAP -->
+<div id="map" class="fixed inset-0 w-screen h-screen z-0"></div>
+
+<!-- TOP FLOATING PILL BAR -->
+<header class="fixed top-4 left-4 right-4 z-30 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl shadow-lg px-4 py-2 flex items-center justify-between gap-4">
+    <!-- Left: Logo + Custom Survey Switcher + Zoom to Area -->
+    <div class="flex items-center gap-3 min-w-0">
+        <a href="{% url 'mapper:dashboard' %}" class="flex items-center gap-2 flex-shrink-0">
+            <div class="w-8 h-8 rounded-lg bg-[#111827] flex items-center justify-center shadow-xs">
+                <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"></polygon>
+                    <line x1="9" y1="3" x2="9" y2="18"></line>
+                    <line x1="15" y1="6" x2="15" y2="21"></line>
+                </svg>
+            </div>
+            <span class="font-display text-sm font-bold tracking-tight text-slate-900 hidden sm:inline">LandScan</span>
+        </a>
+
+        <div class="h-5 w-px bg-slate-200 hidden md:block"></div>
+
+        <!-- Custom Active Survey Switcher Dropdown -->
+        <div class="hidden md:flex items-center gap-2">
+            <div class="relative" id="surveyDropdownWrapper">
+                <input type="hidden" id="surveySelect" value="{% if selected_survey_id %}{{ selected_survey_id }}{% elif surveys %}{{ surveys.0.id }}{% endif %}">
+                <button type="button" id="surveyDropdownBtn" class="rounded-xl border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-800 shadow-xs hover:bg-slate-50 transition flex items-center gap-2 max-w-[240px]">
+                    <span id="surveyDropdownLabel" class="truncate">
+                        {% if surveys %}
+                            {% if selected_survey_id %}
+                                {% for s in surveys %}{% if selected_survey_id == s.id|stringformat:"s" %}{{ s.title }}{% endif %}{% endfor %}
+                            {% else %}
+                                {{ surveys.0.title }}
+                            {% endif %}
+                        {% else %}
+                            No scans yet
+                        {% endif %}
+                    </span>
+                    <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400 flex-shrink-0"></i>
+                </button>
+                <div id="surveyDropdownMenu" class="hidden absolute left-0 mt-2 w-72 max-h-72 overflow-y-auto custom-scroll rounded-xl border border-slate-200/90 bg-white/95 backdrop-blur-md shadow-xl p-1.5 z-40">
+                    {% if surveys %}
+                        {% for s in surveys %}
+                        <button type="button" data-survey-option="{{ s.id }}" data-survey-title="{{ s.title }}"
+                            class="survey-option-btn w-full text-left px-3 py-2 rounded-lg text-xs text-slate-800 hover:bg-slate-100 transition flex items-center justify-between gap-2">
+                            <span class="truncate font-medium">{{ s.title }}</span>
+                            <i data-lucide="check" class="survey-check w-3.5 h-3.5 text-emerald-600 flex-shrink-0 {% if selected_survey_id %}{% if selected_survey_id != s.id|stringformat:'s' %}hidden{% endif %}{% elif not forloop.first %}hidden{% endif %}"></i>
+                        </button>
+                        {% endfor %}
+                    {% else %}
+                        <div class="px-3 py-2 text-xs text-slate-400">No scans yet</div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <button type="button" id="zoomToAreaBtn" class="flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-800 px-2.5 py-1.5 rounded-xl hover:bg-emerald-50 transition">
+                <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+                <span>Zoom to Area</span>
+            </button>
+            <button type="button" id="retryScanBtn" class="hidden flex items-center gap-1 text-xs font-semibold text-amber-700 hover:text-amber-800 px-2.5 py-1.5 rounded-xl bg-amber-50 border border-amber-200 transition">
+                <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i>
+                <span>Retry</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Right: + New Scan, Download Map Dropdown & User Profile Menu -->
+    <div class="flex items-center gap-2 flex-shrink-0">
+        <button type="button" id="openUploadModalBtn" class="bg-[#111827] hover:bg-slate-800 text-white font-semibold text-xs px-3.5 py-2 rounded-xl shadow-xs transition flex items-center gap-1.5">
+            <i data-lucide="plus" class="w-3.5 h-3.5 stroke-[2.5]"></i>
+            <span>New Scan</span>
+        </button>
+
+        <div class="relative" id="downloadDropdownWrapper">
+            <button type="button" id="downloadDropdownBtn" class="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-800 shadow-xs hover:bg-slate-50 transition flex items-center gap-1.5">
+                <i data-lucide="download" class="w-3.5 h-3.5 text-slate-600"></i>
+                <span>Download Map</span>
+                <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400"></i>
+            </button>
+            <div id="downloadDropdownMenu" class="hidden absolute right-0 mt-2 w-56 rounded-xl border border-slate-200/90 bg-white/95 backdrop-blur-md shadow-xl p-1.5 z-40">
+                <button type="button" id="exportGeoJsonBtn" class="w-full text-left px-3 py-2 rounded-lg text-xs text-slate-800 hover:bg-slate-100 transition flex items-center gap-2.5">
+                    <i data-lucide="file-json" class="w-4 h-4 text-emerald-600"></i>
+                    <div>
+                        <div class="font-semibold">Download GeoJSON</div>
+                        <div class="text-[10px] text-slate-500">Web &amp; mapping standard (.geojson)</div>
+                    </div>
+                </button>
+                <button type="button" id="exportShpBtn" class="w-full text-left px-3 py-2 rounded-lg text-xs text-slate-800 hover:bg-slate-100 transition flex items-center gap-2.5 mt-0.5">
+                    <i data-lucide="archive" class="w-4 h-4 text-amber-600"></i>
+                    <div>
+                        <div class="font-semibold">Download Shapefile .ZIP</div>
+                        <div class="text-[10px] text-slate-500">Land records archive (.zip)</div>
+                    </div>
+                </button>
+            </div>
+        </div>
+
+        <!-- Initials-Only Profile Avatar Link -->
+        <a href="{% url 'mapper:account' %}" title="Account &amp; My Scans"
+           class="w-9 h-9 rounded-full bg-emerald-100 text-emerald-800 font-semibold text-sm flex items-center justify-center border border-emerald-200 hover:ring-2 hover:ring-emerald-500/20 transition uppercase">
+            {{ request.user.first_name|slice:":1"|default:request.user.username|slice:":1" }}{{ request.user.last_name|slice:":1" }}
+        </a>
+    </div>
+</header>
+
+<!-- TOP-CENTER TOAST NOTIFICATION CONTAINER -->
+<div id="toastContainer" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none"></div>
+
+<!-- LEFT FLOATING CONTROL CARD -->
+<aside class="fixed top-20 left-4 w-80 max-h-[calc(100vh-148px)] overflow-y-auto custom-scroll z-20 bg-white/95 backdrop-blur-md border border-slate-200/90 text-slate-900 rounded-2xl p-5 shadow-lg space-y-4">
+
+    <!-- Active Scan Header -->
+    <div class="flex items-start justify-between gap-2 pb-3 border-b border-slate-100">
+        <div class="min-w-0">
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Active Survey</div>
+            <h2 id="activeScanTitle" class="font-display text-sm font-bold text-slate-900 truncate mt-0.5">No scan selected</h2>
+        </div>
+        <span id="surveyStatusBadge" class="text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 flex-shrink-0">Ready</span>
+    </div>
+
+    <!-- Drone Aerial Photo + Opacity Slider -->
+    <div class="bg-slate-50/80 border border-slate-200/80 rounded-xl p-3 space-y-2.5">
+        <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2 text-xs font-semibold text-slate-800">
+                <i data-lucide="image" class="w-3.5 h-3.5 text-sky-600"></i>
+                <span>Drone Aerial Photo</span>
+            </div>
+            <label class="relative inline-flex items-center cursor-pointer">
+                <input type="checkbox" id="layerOrthophoto" checked class="sr-only peer">
+                <div class="w-10 h-5 bg-slate-300 border border-slate-400/60 rounded-full peer peer-checked:bg-sky-600 peer-checked:border-sky-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:shadow-md after:ring-1 after:ring-slate-900/15 after:transition-all peer-checked:after:translate-x-5"></div>
+            </label>
+        </div>
+        <div class="flex items-center gap-2.5">
+            <span class="text-[10px] font-medium text-slate-500 w-11">Opacity</span>
+            <input type="range" id="orthophotoOpacitySlider" min="0" max="100" value="92" class="flex-1 h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-sky-600">
+            <span id="orthophotoOpacityValue" class="text-[10px] font-semibold text-slate-700 w-8 text-right">92%</span>
+        </div>
+    </div>
+
+    <!-- Feature Layer Toggles -->
+    <div class="space-y-2">
+        <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Detected Layers</div>
+
+        <!-- Land Plots -->
+        <div class="flex items-center justify-between bg-slate-50/80 border border-slate-200/80 rounded-xl px-3 py-2">
+            <div class="flex items-center gap-2.5">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                <div>
+                    <div class="text-xs font-semibold text-slate-800">Land Plots</div>
+                    <div class="text-[10px] text-slate-500"><span id="kpiParcels" class="font-semibold text-emerald-700">0</span> detected</div>
+                </div>
+            </div>
+            <label class="relative inline-flex items-center cursor-pointer">
+                <input type="checkbox" id="layerParcels" checked class="sr-only peer">
+                <div class="w-10 h-5 bg-slate-300 border border-slate-400/60 rounded-full peer peer-checked:bg-emerald-600 peer-checked:border-emerald-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:shadow-md after:ring-1 after:ring-slate-900/15 after:transition-all peer-checked:after:translate-x-5"></div>
+            </label>
+        </div>
+
+        <!-- Buildings -->
+        <div class="flex items-center justify-between bg-slate-50/80 border border-slate-200/80 rounded-xl px-3 py-2">
+            <div class="flex items-center gap-2.5">
+                <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+                <div>
+                    <div class="text-xs font-semibold text-slate-800">Buildings</div>
+                    <div class="text-[10px] text-slate-500"><span id="kpiBuildings" class="font-semibold text-amber-700">0</span> detected</div>
+                </div>
+            </div>
+            <label class="relative inline-flex items-center cursor-pointer">
+                <input type="checkbox" id="layerBuildings" checked class="sr-only peer">
+                <div class="w-10 h-5 bg-slate-300 border border-slate-400/60 rounded-full peer peer-checked:bg-amber-500 peer-checked:border-amber-500 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:shadow-md after:ring-1 after:ring-slate-900/15 after:transition-all peer-checked:after:translate-x-5"></div>
+            </label>
+        </div>
+
+        <!-- Roads -->
+        <div class="flex items-center justify-between bg-slate-50/80 border border-slate-200/80 rounded-xl px-3 py-2">
+            <div class="flex items-center gap-2.5">
+                <span class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
+                <div>
+                    <div class="text-xs font-semibold text-slate-800">Roads</div>
+                    <div class="text-[10px] text-slate-500"><span id="kpiRoads" class="font-semibold text-slate-700">0</span> detected</div>
+                </div>
+            </div>
+            <label class="relative inline-flex items-center cursor-pointer">
+                <input type="checkbox" id="layerRoads" checked class="sr-only peer">
+                <div class="w-10 h-5 bg-slate-300 border border-slate-400/60 rounded-full peer peer-checked:bg-slate-800 peer-checked:border-slate-800 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:shadow-md after:ring-1 after:ring-slate-900/15 after:transition-all peer-checked:after:translate-x-5"></div>
+            </label>
+        </div>
+    </div>
+
+    <!-- Topology Health Banner -->
+    <div id="topologyStatusBanner" class="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
+        <div class="flex items-center gap-2">
+            <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-600 flex-shrink-0"></i>
+            <span id="topologyBannerText" class="font-medium">All boundaries valid</span>
+        </div>
+        <button type="button" id="highlightConflictsBtn" class="hidden text-[11px] font-semibold text-amber-700 hover:text-amber-900 underline flex-shrink-0">Highlight</button>
+    </div>
+
+    <!-- Quick Export CTA -->
+    <button type="button" id="sidebarExportShpBtn" class="w-full bg-[#111827] hover:bg-slate-800 text-white font-semibold text-xs py-2.5 px-4 rounded-xl shadow-xs transition flex items-center justify-center gap-2">
+        <i data-lucide="file-archive" class="w-3.5 h-3.5"></i>
+        <span>Export Verified Shapefile (.ZIP)</span>
+    </button>
+</aside>
+
+<!-- BOTTOM-LEFT LIVE COORDINATE BAR & BASEMAP TOGGLE -->
+<div class="fixed bottom-4 left-4 z-20 bg-white/95 backdrop-blur-md border border-slate-200/90 text-slate-800 rounded-full px-4 py-2 shadow-lg flex flex-wrap items-center gap-3 text-xs">
+    <div class="flex items-center gap-1.5 font-mono text-[11px] text-slate-600">
+        <i data-lucide="crosshair" class="w-3.5 h-3.5 text-emerald-600"></i>
+        <span id="cursorCoords">20.59370° N, 78.96290° E</span>
+    </div>
+    <div class="h-3.5 w-px bg-slate-200"></div>
+    <button type="button" id="basemapToggleBtn" class="flex items-center gap-1.5 text-slate-700 hover:text-[#111827] font-semibold transition">
+        <i data-lucide="layers" class="w-3.5 h-3.5 text-sky-600"></i>
+        <span id="basemapToggleLabel">Satellite</span>
+    </button>
+</div>
+
+<!-- BOTTOM-RIGHT FLOATING PLOT INSPECTOR CARD -->
+<div id="inspectorCard" class="hidden fixed bottom-4 right-4 w-80 z-30 bg-white/95 backdrop-blur-md border border-slate-200/90 text-slate-900 rounded-2xl shadow-xl p-5 space-y-4">
+    <!-- Header -->
+    <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div class="flex items-center gap-2">
+            <h3 id="inspectorCodeBadge" class="font-display text-sm font-bold text-slate-900">Plot #PRC-0001</h3>
+            <span id="inspectorTopologyBadge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">Clean</span>
+        </div>
+        <button type="button" id="closeInspectorBtn" class="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 flex items-center justify-center transition">
+            <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+    </div>
+
+    <!-- Bold Area & Perimeter Metrics -->
+    <div class="grid grid-cols-2 gap-2.5">
+        <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">Area</span>
+            <span id="inspectorArea" class="text-lg font-bold text-slate-900 mt-0.5 block">0 m²</span>
+        </div>
+        <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">Perimeter</span>
+            <span id="inspectorPerimeter" class="text-lg font-bold text-slate-900 mt-0.5 block">0 m</span>
+        </div>
+    </div>
+
+    <!-- Confidence Bar -->
+    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-2.5">
+        <div class="flex items-center justify-between mb-1.5">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Detection Confidence</span>
+            <span id="inspectorConfidence" class="text-xs font-bold text-sky-700">0%</span>
+        </div>
+        <div class="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+            <div id="inspectorConfidenceBar" class="h-full bg-sky-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+        </div>
+    </div>
+
+    <!-- Custom Feature Type Dropdown -->
+    <div class="relative" id="featureTypeDropdownWrapper">
+        <label class="block text-[11px] font-medium text-slate-600 mb-1">Feature Classification</label>
+        <input type="hidden" id="inspectorFeatureType" value="PARCEL">
+        <button type="button" id="featureTypeDropdownBtn" class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-800 shadow-xs hover:bg-slate-50 transition flex items-center justify-between">
+            <span id="featureTypeDropdownLabel">Land Plot</span>
+            <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400"></i>
+        </button>
+        <div id="featureTypeDropdownMenu" class="hidden absolute left-0 right-0 bottom-full mb-1.5 rounded-xl border border-slate-200/90 bg-white/95 backdrop-blur-md shadow-xl p-1.5 z-40">
+            <button type="button" data-feature-option="PARCEL" class="feature-option-btn w-full text-left px-3 py-2 rounded-lg text-xs text-slate-800 hover:bg-slate-100 transition flex items-center justify-between">
+                <span class="font-medium">Land Plot</span>
+                <i data-lucide="check" class="feature-check w-3.5 h-3.5 text-emerald-600"></i>
+            </button>
+            <button type="button" data-feature-option="BUILDING" class="feature-option-btn w-full text-left px-3 py-2 rounded-lg text-xs text-slate-800 hover:bg-slate-100 transition flex items-center justify-between">
+                <span class="font-medium">Building</span>
+                <i data-lucide="check" class="feature-check w-3.5 h-3.5 text-emerald-600 hidden"></i>
+            </button>
+            <button type="button" data-feature-option="ROAD" class="feature-option-btn w-full text-left px-3 py-2 rounded-lg text-xs text-slate-800 hover:bg-slate-100 transition flex items-center justify-between">
+                <span class="font-medium">Road</span>
+                <i data-lucide="check" class="feature-check w-3.5 h-3.5 text-emerald-600 hidden"></i>
+            </button>
+            <button type="button" data-feature-option="OPEN_LAND" class="feature-option-btn w-full text-left px-3 py-2 rounded-lg text-xs text-slate-800 hover:bg-slate-100 transition flex items-center justify-between">
+                <span class="font-medium">Open Land</span>
+                <i data-lucide="check" class="feature-check w-3.5 h-3.5 text-emerald-600 hidden"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- Editing Helper Banner -->
+    <div id="editingHelpBanner" class="hidden bg-amber-50 border border-amber-200 rounded-xl p-2.5 text-[11px] text-amber-800 flex items-start gap-2">
+        <i data-lucide="move" class="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5"></i>
+        <span>Drag vertices on the map to reshape boundary, then click <strong>Verify &amp; Save</strong>.</span>
+    </div>
+
+    <!-- Action Buttons -->
+    <div class="grid grid-cols-2 gap-2.5 pt-1">
+        <button type="button" id="toggleEditBtn" class="bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-xs py-2.5 px-3 rounded-xl border border-slate-200 transition flex items-center justify-center gap-1.5">
+            <i data-lucide="pen-tool" class="w-3.5 h-3.5 text-sky-600"></i>
+            <span id="toggleEditBtnText">Edit Corners</span>
+        </button>
+        <button type="button" id="saveParcelBtn" class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs py-2.5 px-3 rounded-xl shadow-xs transition flex items-center justify-center gap-1.5">
+            <i data-lucide="check" class="w-3.5 h-3.5 stroke-[2.5]"></i>
+            <span>Verify &amp; Save</span>
+        </button>
+    </div>
+
+    <!-- Subtle Delete Link -->
+    <div class="text-center pt-1">
+        <button type="button" id="deleteParcelBtn" class="text-[11px] text-slate-400 hover:text-red-600 transition underline underline-offset-2">
+            Delete False Detection
+        </button>
+    </div>
+</div>
+
+<!-- CENTERED UPLOAD MODAL WITH DRAG & DROP -->
+<div id="uploadModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
+    <div class="w-full max-w-md bg-white border border-slate-200 rounded-3xl shadow-2xl p-6 space-y-5">
+        <div class="flex items-center justify-between">
+            <div>
+                <h2 class="font-display text-base font-bold text-slate-900">New Drone Scan</h2>
+                <p class="text-xs text-slate-500 mt-0.5">Upload an aerial drone image to outline plots &amp; buildings.</p>
+            </div>
+            <button type="button" id="closeUploadModalBtn" class="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-700 flex items-center justify-center transition">
+                <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+        </div>
+
+        <form id="uploadForm" class="space-y-4">
+            {% csrf_token %}
+            <div>
+                <label for="uploadTitle" class="block text-xs font-medium text-slate-700 mb-1.5">Survey Name</label>
+                <input type="text" id="uploadTitle" name="title" required placeholder="e.g., Sector 4 Village Survey" class="w-full bg-[#FAF9F6] border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 focus:bg-white">
+            </div>
+
+            <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1.5">Drone Aerial Image (.tif / .tiff)</label>
+                <div id="dropZone" class="border-2 border-dashed border-slate-300 hover:border-slate-900 bg-[#FAF9F6] rounded-2xl p-6 text-center cursor-pointer transition space-y-2">
+                    <div class="w-10 h-10 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center mx-auto text-emerald-600">
+                        <i data-lucide="upload-cloud" class="w-5 h-5"></i>
+                    </div>
+                    <div class="text-xs text-slate-700 font-medium" id="dropZoneFileName">Drag &amp; drop your .tif file here, or click to browse</div>
+                    <div class="text-[11px] text-slate-400">Aerial orthophoto images (.tif / .tiff) supported</div>
+                    <input type="file" id="uploadFile" name="orthophoto" accept=".tif,.tiff" required class="hidden">
+                </div>
+            </div>
+
+            <!-- Animated Progress Bar -->
+            <div id="uploadProgressContainer" class="hidden space-y-1.5">
+                <div class="flex items-center justify-between text-xs">
+                    <span id="uploadProgressLabel" class="text-emerald-700 font-medium">Uploading drone imagery...</span>
+                    <span class="text-slate-500 animate-pulse">Processing</span>
+                </div>
+                <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                    <div id="uploadProgressBar" class="h-full bg-emerald-500 rounded-full transition-all duration-500 animate-pulse" style="width: 65%"></div>
+                </div>
+            </div>
+
+            <div class="flex items-center justify-end gap-2.5 pt-2">
+                <button type="button" id="cancelUploadBtn" class="px-4 py-2 rounded-xl text-xs font-medium text-slate-600 hover:bg-slate-100 transition">Cancel</button>
+                <button type="submit" id="uploadBtn" class="bg-[#111827] hover:bg-slate-800 text-white font-semibold text-xs px-5 py-2.5 rounded-xl shadow-xs transition flex items-center gap-2">
+                    <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                    <span id="uploadBtnText">Start Mapping</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{% static 'mapper/js/gis_editor.js' %}"></script>
+{% endblock %}

@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: landscan-ai
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements-render.txt && python manage.py collectstatic --noinput && python manage.py migrate --noinput
+    startCommand: gunicorn cadastral_ai.wsgi:application --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DEBUG
+        value: "False"
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DB_NAME
+        value: landscan_ai
+      - key: HF_WORKER_URL
+        sync: false
+      - key: WORKER_SECRET_KEY
+        sync: false

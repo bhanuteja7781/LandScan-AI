@@ -1,0 +1,131 @@
+{% extends "mapper/base.html" %}
+
+{% block title %}Create Account — LandScan{% endblock %}
+
+{% block content %}
+<div class="min-h-screen bg-[#FAF9F6] text-[#111827] flex flex-col">
+    <!-- Minimal Header -->
+    <header class="px-6 h-16 flex items-center justify-between max-w-6xl w-full mx-auto">
+        <a href="{% url 'mapper:landing' %}" class="flex items-center gap-2.5 group">
+            <div class="w-8 h-8 rounded-lg bg-[#111827] flex items-center justify-center shadow-sm group-hover:bg-emerald-600 transition">
+                <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"></polygon>
+                    <line x1="9" y1="3" x2="9" y2="18"></line>
+                    <line x1="15" y1="6" x2="15" y2="21"></line>
+                </svg>
+            </div>
+            <span class="font-display text-base font-bold tracking-tight text-[#111827]">LandScan</span>
+        </a>
+        <a href="{% url 'mapper:login' %}" class="text-xs font-medium text-gray-600 hover:text-[#111827] transition">
+            Already have an account? Log in &rarr;
+        </a>
+    </header>
+
+    <!-- Centered Register Card -->
+    <main class="flex-1 flex items-center justify-center px-4 py-8">
+        <div class="w-full max-w-md bg-white border border-[#E5E7EB] rounded-3xl shadow-xl shadow-gray-900/5 p-8 sm:p-10 space-y-6">
+            <div class="space-y-1.5">
+                <h1 class="font-display text-3xl font-bold tracking-tight text-[#111827]">Create your account</h1>
+                <p class="text-xs text-gray-500">Turn drone photos into accurate property maps in seconds.</p>
+            </div>
+
+            {% if error %}
+            <div class="px-3.5 py-2.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2">
+                <i data-lucide="alert-circle" class="w-4 h-4 text-red-500 flex-shrink-0"></i>
+                <span>{{ error }}</span>
+            </div>
+            {% endif %}
+
+            <form method="post" class="space-y-4">
+                {% csrf_token %}
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label for="full_name" class="block text-xs font-medium text-gray-700 mb-1.5">Full Name</label>
+                        <input type="text" id="full_name" name="full_name" value="{{ form_data.full_name|default:'' }}"
+                            placeholder="e.g., Aarav Sharma"
+                            class="w-full bg-[#FAF9F6] border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 text-sm text-[#111827] placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 focus:bg-white transition">
+                    </div>
+                    <div>
+                        <label for="username" class="block text-xs font-medium text-gray-700 mb-1.5">Username *</label>
+                        <input type="text" id="username" name="username" required value="{{ form_data.username|default:'' }}"
+                            placeholder="e.g., aarav"
+                            class="w-full bg-[#FAF9F6] border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 text-sm text-[#111827] placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 focus:bg-white transition">
+                    </div>
+                </div>
+
+                <div>
+                    <label for="email" class="block text-xs font-medium text-gray-700 mb-1.5">Email Address</label>
+                    <input type="email" id="email" name="email" value="{{ form_data.email|default:'' }}"
+                        placeholder="name@company.com"
+                        class="w-full bg-[#FAF9F6] border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 text-sm text-[#111827] placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 focus:bg-white transition">
+                </div>
+
+                <div>
+                    <label for="organization" class="block text-xs font-medium text-gray-700 mb-1.5">Organization <span class="text-gray-400 font-normal">(optional)</span></label>
+                    <input type="text" id="organization" name="organization" value="{{ form_data.organization|default:'' }}"
+                        placeholder="e.g., Horizon Land Surveys"
+                        class="w-full bg-[#FAF9F6] border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 text-sm text-[#111827] placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 focus:bg-white transition">
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label for="password" class="block text-xs font-medium text-gray-700 mb-1.5">Password *</label>
+                        <div class="relative">
+                            <input type="password" id="password" name="password" required minlength="6"
+                                placeholder="Min 6 characters"
+                                class="w-full bg-[#FAF9F6] border border-[#E5E7EB] rounded-xl pl-3.5 pr-10 py-2.5 text-sm text-[#111827] placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 focus:bg-white transition">
+                            <button type="button" class="toggle-password-btn absolute inset-y-0 right-3 flex items-center text-slate-400 hover:text-slate-700" aria-label="Toggle password visibility">
+                                <i data-lucide="eye" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div>
+                        <label for="confirm_password" class="block text-xs font-medium text-gray-700 mb-1.5">Confirm Password *</label>
+                        <div class="relative">
+                            <input type="password" id="confirm_password" name="confirm_password" required minlength="6"
+                                placeholder="Repeat password"
+                                class="w-full bg-[#FAF9F6] border border-[#E5E7EB] rounded-xl pl-3.5 pr-10 py-2.5 text-sm text-[#111827] placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 focus:bg-white transition">
+                            <button type="button" class="toggle-password-btn absolute inset-y-0 right-3 flex items-center text-slate-400 hover:text-slate-700" aria-label="Toggle confirm password visibility">
+                                <i data-lucide="eye" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <button type="submit"
+                    class="w-full bg-[#111827] hover:bg-gray-800 text-white font-semibold text-sm py-2.5 rounded-full shadow-sm transition flex items-center justify-center gap-2 mt-2">
+                    <span>Get started for free</span>
+                    <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                </button>
+            </form>
+
+            <div class="pt-4 border-t border-[#E5E7EB]">
+                <p class="text-center text-xs text-gray-500">
+                    Already have an account?
+                    <a href="{% url 'mapper:login' %}" class="text-[#111827] hover:underline font-semibold">Sign in</a>
+                </p>
+            </div>
+        </div>
+    </main>
+
+    <footer class="py-6 text-center text-xs text-gray-400">
+        &copy; 2026 LandScan &mdash; Automated Drone Land Mapping
+    </footer>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    if (window.lucide) lucide.createIcons();
+    document.querySelectorAll(".toggle-password-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+            const input = this.parentElement.querySelector("input");
+            if (!input) return;
+            const show = input.type === "password";
+            input.type = show ? "text" : "password";
+            this.innerHTML = `<i data-lucide="${show ? "eye-off" : "eye"}" class="w-4 h-4"></i>`;
+            if (window.lucide) lucide.createIcons({ root: this });
+        });
+    });
+</script>
+{% endblock %}

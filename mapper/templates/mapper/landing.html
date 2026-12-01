@@ -1,0 +1,265 @@
+{% extends "mapper/base.html" %}
+
+{% block title %}LandScan — Turn Drone Photos into Accurate Property Maps{% endblock %}
+
+{% block content %}
+<div class="min-h-screen bg-[#FAF9F6] text-[#111827] flex flex-col">
+    <!-- Top Navigation Bar -->
+    <header class="sticky top-0 z-40 bg-[#FAF9F6]/90 backdrop-blur-md border-b border-[#E5E7EB]">
+        <div class="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-6">
+            <!-- Left: Geometric Logo + Wordmark -->
+            <a href="{% url 'mapper:landing' %}" class="flex items-center gap-2.5 group">
+                <div class="w-8 h-8 rounded-lg bg-[#111827] flex items-center justify-center shadow-sm group-hover:bg-emerald-600 transition">
+                    <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"></polygon>
+                        <line x1="9" y1="3" x2="9" y2="18"></line>
+                        <line x1="15" y1="6" x2="15" y2="21"></line>
+                    </svg>
+                </div>
+                <span class="font-display text-base font-bold tracking-tight text-[#111827]">LandScan</span>
+            </a>
+
+            <!-- Center: Smooth-scroll anchor links -->
+            <nav class="hidden md:flex items-center gap-8 text-sm font-medium text-gray-600">
+                <a href="#how-it-works" class="hover:text-[#111827] transition">How it Works</a>
+                <a href="#features" class="hover:text-[#111827] transition">Features</a>
+                <a href="#gis-exports" class="hover:text-[#111827] transition">Exports</a>
+            </nav>
+
+            <!-- Right: Auth Buttons -->
+            <div class="flex items-center gap-3">
+                <a href="{% url 'mapper:login' %}" class="text-sm font-medium text-gray-700 hover:text-[#111827] px-3.5 py-2 rounded-full hover:bg-gray-200/60 transition">
+                    Log in
+                </a>
+                <a href="{% url 'mapper:register' %}" class="bg-[#111827] hover:bg-gray-800 text-white text-sm font-medium px-4 py-2 rounded-full shadow-sm transition">
+                    Get started for free
+                </a>
+            </div>
+        </div>
+    </header>
+
+    <!-- Split Hero Section -->
+    <main class="flex-1">
+        <section class="max-w-7xl mx-auto px-6 pt-14 pb-20 lg:pt-20 lg:pb-24 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+            <!-- Left Column -->
+            <div class="lg:col-span-6 space-y-6">
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-[#E5E7EB] shadow-xs text-[11px] font-semibold tracking-widest uppercase text-emerald-700">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                    Automated Drone Land Mapping
+                </div>
+
+                <h1 class="font-display text-4xl sm:text-5xl lg:text-[54px] font-bold leading-[1.08] tracking-tight text-[#111827]">
+                    Turn drone photos into accurate property maps.
+                </h1>
+
+                <p class="text-base sm:text-lg text-gray-600 leading-relaxed max-w-xl">
+                    Upload an aerial drone image and automatically outline land plots, buildings, and roads in seconds—ready to review, edit, and download.
+                </p>
+
+                <div class="flex flex-wrap items-center gap-3.5 pt-2">
+                    <a href="{% url 'mapper:register' %}" class="bg-[#111827] hover:bg-gray-800 text-white text-sm font-semibold px-6 py-3 rounded-full shadow-md transition flex items-center gap-2">
+                        <span>Get started for free</span>
+                        <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                    </a>
+                    <a href="#how-it-works" class="bg-white hover:bg-gray-50 text-[#111827] border border-[#E5E7EB] text-sm font-semibold px-6 py-3 rounded-full shadow-xs transition flex items-center gap-2">
+                        <span>See how it works</span>
+                        <i data-lucide="chevron-down" class="w-4 h-4 text-gray-500"></i>
+                    </a>
+                </div>
+
+                <div class="pt-4 flex flex-wrap items-center gap-6 text-xs text-gray-500">
+                    <div class="flex items-center gap-1.5">
+                        <i data-lucide="check" class="w-3.5 h-3.5 text-emerald-600"></i>
+                        <span>Supports drone .tif aerial images</span>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <i data-lucide="check" class="w-3.5 h-3.5 text-emerald-600"></i>
+                        <span>Automatic area &amp; boundary checks</span>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <i data-lucide="check" class="w-3.5 h-3.5 text-emerald-600"></i>
+                        <span>Shapefile &amp; GeoJSON downloads</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: Interactive Visual Map Card -->
+            <div class="lg:col-span-6 relative">
+                <div class="relative rounded-3xl bg-white border border-[#E5E7EB] shadow-2xl shadow-gray-900/10 p-2.5 overflow-hidden">
+                    <!-- Interactive Mini Leaflet Map -->
+                    <div id="heroPreviewMap" class="w-full h-[420px] sm:h-[460px] rounded-2xl overflow-hidden z-0"></div>
+
+                    <!-- Floating Callout Card 1 (Top Left) -->
+                    <div class="absolute top-6 left-6 z-20 bg-white/95 backdrop-blur-md border border-[#E5E7EB] rounded-2xl px-4 py-2.5 shadow-lg flex items-center gap-3 pointer-events-none">
+                        <div class="w-8 h-8 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700">
+                            <i data-lucide="layers" class="w-4 h-4"></i>
+                        </div>
+                        <div>
+                            <div class="text-[10px] font-semibold uppercase tracking-wider text-gray-400">Detected Plots</div>
+                            <div class="text-xs font-bold text-[#111827]">26 plots &bull; <span class="text-emerald-600">0 overlaps</span></div>
+                        </div>
+                    </div>
+
+                    <!-- Floating Callout Card 2 (Bottom Right) -->
+                    <div class="absolute bottom-6 right-6 z-20 bg-white/95 backdrop-blur-md border border-[#E5E7EB] rounded-2xl px-4 py-3 shadow-lg pointer-events-none">
+                        <div class="flex items-center justify-between gap-4 mb-1">
+                            <span class="text-[10px] font-semibold uppercase tracking-wider text-gray-400">Selected Plot Area</span>
+                            <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">Verified</span>
+                        </div>
+                        <div class="text-lg font-bold text-[#111827] tracking-tight">1,420 m²</div>
+                        <div class="text-[11px] text-gray-500">Plot #PRC-0014 &bull; 158 m perimeter</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Below-the-Fold 3-Step Visual Strip -->
+        <section id="how-it-works" class="border-t border-[#E5E7EB] bg-white py-20">
+            <div class="max-w-7xl mx-auto px-6">
+                <div class="max-w-2xl mb-12">
+                    <div class="text-xs font-semibold uppercase tracking-widest text-emerald-700 mb-2">How it Works</div>
+                    <h2 class="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#111827]">From raw drone flight to clean property maps in three steps.</h2>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div class="bg-[#FAF9F6] border border-[#E5E7EB] rounded-2xl p-7 space-y-4">
+                        <div class="w-10 h-10 rounded-xl bg-white border border-[#E5E7EB] flex items-center justify-center text-[#111827] shadow-xs">
+                            <i data-lucide="upload-cloud" class="w-5 h-5 text-emerald-600"></i>
+                        </div>
+                        <div class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Step 01</div>
+                        <h3 class="font-display text-lg font-semibold text-[#111827]">Upload Drone Imagery</h3>
+                        <p class="text-sm text-gray-600 leading-relaxed">
+                            Drop any aerial <code class="text-xs bg-white px-1.5 py-0.5 rounded border border-[#E5E7EB]">.tif</code> photo from your drone or local survey archive.
+                        </p>
+                    </div>
+
+                    <div class="bg-[#FAF9F6] border border-[#E5E7EB] rounded-2xl p-7 space-y-4">
+                        <div class="w-10 h-10 rounded-xl bg-white border border-[#E5E7EB] flex items-center justify-center text-[#111827] shadow-xs">
+                            <i data-lucide="sparkles" class="w-5 h-5 text-amber-600"></i>
+                        </div>
+                        <div class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Step 02</div>
+                        <h3 class="font-display text-lg font-semibold text-[#111827]">Automatic Boundary Detection</h3>
+                        <p class="text-sm text-gray-600 leading-relaxed">
+                            LandScan traces property lines, rooftops, and roads automatically with accurate area and perimeter measurements.
+                        </p>
+                    </div>
+
+                    <div class="bg-[#FAF9F6] border border-[#E5E7EB] rounded-2xl p-7 space-y-4">
+                        <div class="w-10 h-10 rounded-xl bg-white border border-[#E5E7EB] flex items-center justify-center text-[#111827] shadow-xs">
+                            <i data-lucide="file-check-2" class="w-5 h-5 text-sky-600"></i>
+                        </div>
+                        <div class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Step 03</div>
+                        <h3 class="font-display text-lg font-semibold text-[#111827]">Review &amp; Download</h3>
+                        <p class="text-sm text-gray-600 leading-relaxed">
+                            Fine-tune corners directly on the map and download clean Shapefiles (<code class="text-xs bg-white px-1.5 py-0.5 rounded border border-[#E5E7EB]">.zip</code>) or GeoJSON.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Features & Exports Strip -->
+        <section id="features" class="border-t border-[#E5E7EB] bg-[#FAF9F6] py-20">
+            <div class="max-w-7xl mx-auto px-6 grid grid-cols-1 lg:grid-cols-2 gap-10">
+                <div class="bg-white border border-[#E5E7EB] rounded-3xl p-8 space-y-4 shadow-xs">
+                    <div class="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-emerald-700">
+                        <i data-lucide="pen-tool" class="w-4 h-4"></i>
+                        <span>Interactive Map Editor</span>
+                    </div>
+                    <h3 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#111827]">Adjust corners with live overlap checks.</h3>
+                    <p class="text-sm text-gray-600 leading-relaxed">
+                        Fade your drone photo over satellite imagery with the opacity slider, drag any plot corner to refine boundaries, and spot overlapping plots before exporting.
+                    </p>
+                </div>
+
+                <div id="gis-exports" class="bg-white border border-[#E5E7EB] rounded-3xl p-8 space-y-4 shadow-xs">
+                    <div class="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-sky-700">
+                        <i data-lucide="download" class="w-4 h-4"></i>
+                        <span>Ready-to-Use Exports</span>
+                    </div>
+                    <h3 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#111827]">Compatible with QGIS, ArcGIS, and land registries.</h3>
+                    <p class="text-sm text-gray-600 leading-relaxed">
+                        Download your mapped plots, buildings, and roads in one click as standard GeoJSON or a complete Shapefile archive (<code class="text-xs bg-gray-100 px-1.5 py-0.5 rounded">.zip</code>).
+                    </p>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Minimal Footer -->
+    <footer class="border-t border-[#E5E7EB] bg-white py-8">
+        <div class="max-w-7xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-gray-500">
+            <div>&copy; 2026 LandScan &mdash; Automated Drone Land Mapping</div>
+            <div class="flex items-center gap-6">
+                <a href="{% url 'mapper:login' %}" class="hover:text-[#111827] transition">Log in</a>
+                <a href="{% url 'mapper:register' %}" class="hover:text-[#111827] transition">Create account</a>
+            </div>
+        </div>
+    </footer>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    document.addEventListener("DOMContentLoaded", function () {
+        if (window.lucide) lucide.createIcons();
+
+        const mapEl = document.getElementById("heroPreviewMap");
+        if (!mapEl || !window.L) return;
+
+        const previewMap = L.map("heroPreviewMap", {
+            center: [31.2717, 75.73585],
+            zoom: 18,
+            zoomControl: false,
+            attributionControl: false,
+            dragging: true,
+            scrollWheelZoom: false,
+        });
+
+        L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+            maxZoom: 20,
+        }).addTo(previewMap);
+
+        const sampleGeoJson = {
+            type: "FeatureCollection",
+            features: [
+                {
+                    type: "Feature",
+                    properties: { kind: "PARCEL" },
+                    geometry: { type: "Polygon", coordinates: [[[75.73545, 31.27145], [75.73585, 31.27145], [75.73585, 31.27182], [75.73545, 31.27182], [75.73545, 31.27145]]] }
+                },
+                {
+                    type: "Feature",
+                    properties: { kind: "PARCEL_SELECTED" },
+                    geometry: { type: "Polygon", coordinates: [[[75.73588, 31.27145], [75.73628, 31.27145], [75.73628, 31.27182], [75.73588, 31.27182], [75.73588, 31.27145]]] }
+                },
+                {
+                    type: "Feature",
+                    properties: { kind: "BUILDING" },
+                    geometry: { type: "Polygon", coordinates: [[[75.73555, 31.27154], [75.73575, 31.27154], [75.73575, 31.27172], [75.73555, 31.27172], [75.73555, 31.27154]]] }
+                },
+                {
+                    type: "Feature",
+                    properties: { kind: "BUILDING" },
+                    geometry: { type: "Polygon", coordinates: [[[75.73596, 31.27156], [75.73618, 31.27156], [75.73618, 31.27173], [75.73596, 31.27173], [75.73596, 31.27156]]] }
+                },
+                {
+                    type: "Feature",
+                    properties: { kind: "ROAD" },
+                    geometry: { type: "Polygon", coordinates: [[[75.73535, 31.27186], [75.73638, 31.27186], [75.73638, 31.27196], [75.73535, 31.27196], [75.73535, 31.27186]]] }
+                }
+            ]
+        };
+
+        L.geoJSON(sampleGeoJson, {
+            style: function (f) {
+                const k = f.properties.kind;
+                if (k === "BUILDING") return { color: "#d97706", weight: 2, fillColor: "#f59e0b", fillOpacity: 0.55 };
+                if (k === "ROAD") return { color: "#475569", weight: 1.5, fillColor: "#64748b", fillOpacity: 0.45 };
+                if (k === "PARCEL_SELECTED") return { color: "#0284c7", weight: 3, fillColor: "#38bdf8", fillOpacity: 0.28 };
+                return { color: "#059669", weight: 2.5, fillColor: "#10b981", fillOpacity: 0.22 };
+            }
+        }).addTo(previewMap);
+    });
+</script>
+{% endblock %}

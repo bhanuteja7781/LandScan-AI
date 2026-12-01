@@ -1,0 +1,34 @@
+# Environment & Secrets
+.env
+*.env.local
+
+# Virtual Environments
+.venv/
+venv/
+env/
+
+# Python Cache & Bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Local SQLite Database
+db.sqlite3
+db.sqlite3-journal
+
+# Collected Static & Uploaded Media
+staticfiles/
+media/
+
+# Large Model Weights
+weights/*.pt
+weights/*.pth
+*.pt
+*.pth
+
+# IDE / OS / Logs
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log

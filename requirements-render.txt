@@ -1,0 +1,11 @@
+django
+djangorestframework
+gunicorn
+whitenoise
+pymongo
+dnspython
+python-dotenv
+requests
+shapely
+pyproj
+pyshp

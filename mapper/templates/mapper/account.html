@@ -1,0 +1,330 @@
+{% extends "mapper/base.html" %}
+
+{% block title %}Account Hub — LandScan{% endblock %}
+
+{% block content %}
+<div class="min-h-screen bg-[#FAF9F6] text-[#111827] flex flex-col">
+    <!-- Top Navbar -->
+    <header class="sticky top-0 z-30 bg-[#FAF9F6]/90 backdrop-blur-md border-b border-[#E5E7EB] px-6 h-16 flex items-center justify-between">
+        <a href="{% url 'mapper:dashboard' %}" class="flex items-center gap-2.5 hover:opacity-90 transition">
+            <div class="w-8 h-8 rounded-lg bg-[#111827] flex items-center justify-center shadow-sm">
+                <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"></polygon>
+                    <line x1="9" y1="3" x2="9" y2="18"></line>
+                    <line x1="15" y1="6" x2="15" y2="21"></line>
+                </svg>
+            </div>
+            <span class="font-display text-base font-bold tracking-tight text-[#111827]">LandScan</span>
+        </a>
+
+        <a href="{% url 'mapper:dashboard' %}" class="bg-[#111827] hover:bg-gray-800 text-white font-medium text-xs px-4 py-2 rounded-full shadow-xs transition flex items-center gap-1.5">
+            <i data-lucide="map" class="w-3.5 h-3.5"></i>
+            <span>Back to Map</span>
+        </a>
+    </header>
+
+    <!-- 2-Column Consumer Account Hub -->
+    <main class="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-8 space-y-5">
+        {% if messages %}
+        <div class="space-y-2">
+            {% for msg in messages %}
+            {% if "error" in msg.tags %}
+            <div class="px-4 py-3 rounded-2xl bg-red-50 border border-red-200 text-xs text-red-800 flex items-center gap-2">
+                <i data-lucide="alert-circle" class="w-4 h-4 text-red-600 flex-shrink-0"></i>
+                <span>{{ msg }}</span>
+            </div>
+            {% else %}
+            <div class="px-4 py-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center gap-2">
+                <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-600 flex-shrink-0"></i>
+                <span>{{ msg }}</span>
+            </div>
+            {% endif %}
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        <div class="flex flex-col md:flex-row gap-6 items-start">
+            <!-- Left Sidebar Card -->
+            <aside class="w-full md:w-72 shrink-0 bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3 space-y-2">
+                <!-- User Header -->
+                <div class="flex items-center gap-3 px-3 py-3 border-b border-slate-100">
+                    <div class="w-11 h-11 rounded-full bg-emerald-100 border border-emerald-200 text-emerald-800 font-semibold text-sm flex items-center justify-center uppercase shrink-0">
+                        {{ request.user.first_name|slice:":1"|default:request.user.username|slice:":1" }}{{ request.user.last_name|slice:":1" }}
+                    </div>
+                    <div class="min-w-0">
+                        <div class="text-sm font-semibold text-[#111827] truncate">{{ request.user.get_full_name|default:request.user.username }}</div>
+                        <div class="text-xs text-slate-500 truncate">{{ request.user.email|default:"No email set" }}</div>
+                    </div>
+                </div>
+
+                <!-- Subcategory Navigation -->
+                <nav class="space-y-1 pt-1" aria-label="Account sections">
+                    <button type="button" data-tab="scans"
+                        class="account-tab-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs transition bg-emerald-50 text-emerald-800 font-semibold">
+                        <span class="flex items-center gap-2.5">
+                            <i data-lucide="layers" class="w-4 h-4"></i>
+                            <span>My Drone Scans</span>
+                        </span>
+                        <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700">{{ surveys|length }}</span>
+                    </button>
+
+                    <button type="button" data-tab="profile"
+                        class="account-tab-btn w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs transition text-slate-600 hover:bg-slate-50 hover:text-slate-900 font-medium">
+                        <i data-lucide="user" class="w-4 h-4"></i>
+                        <span>Profile Details</span>
+                    </button>
+
+                    <button type="button" data-tab="security"
+                        class="account-tab-btn w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs transition text-slate-600 hover:bg-slate-50 hover:text-slate-900 font-medium">
+                        <i data-lucide="lock" class="w-4 h-4"></i>
+                        <span>Security &amp; Password</span>
+                    </button>
+                </nav>
+
+                <!-- Divider + Sign Out -->
+                <div class="pt-2 border-t border-slate-100">
+                    <form method="post" action="{% url 'mapper:logout' %}">
+                        {% csrf_token %}
+                        <button type="submit" class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-medium text-red-600 hover:bg-red-50 transition">
+                            <i data-lucide="log-out" class="w-4 h-4"></i>
+                            <span>Sign Out</span>
+                        </button>
+                    </form>
+                </div>
+            </aside>
+
+            <!-- Right Main Content Panel -->
+            <section class="flex-1 w-full bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 md:p-8">
+
+                <!-- TAB 1: MY DRONE SCANS -->
+                <div id="tab-scans" class="account-tab-panel space-y-5">
+                    <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+                        <div>
+                            <h1 class="font-display text-lg font-bold text-[#111827]">My Drone Scans</h1>
+                            <p class="text-xs text-slate-500 mt-0.5">{{ surveys|length }} survey{{ surveys|length|pluralize }} in your workspace</p>
+                        </div>
+                        <a href="{% url 'mapper:dashboard' %}" class="bg-[#111827] hover:bg-gray-800 text-white text-xs font-semibold px-4 py-2 rounded-full transition flex items-center gap-1.5">
+                            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                            <span>New Scan</span>
+                        </a>
+                    </div>
+
+                    {% if surveys %}
+                    <div class="space-y-3">
+                        {% for s in surveys %}
+                        <div class="bg-[#FAF9F6] border border-[#E5E7EB] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div class="space-y-1 min-w-0">
+                                <div class="flex items-center gap-2.5">
+                                    <h3 class="text-sm font-semibold text-[#111827] truncate">{{ s.title }}</h3>
+                                    {% if s.status == "COMPLETED" %}
+                                        <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">Ready</span>
+                                    {% elif s.status == "PROCESSING" or s.status == "PENDING" %}
+                                        <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">{{ s.status }}</span>
+                                    {% else %}
+                                        <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200">Failed</span>
+                                    {% endif %}
+                                </div>
+                                <div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
+                                    <span>{{ s.feature_count }} mapped feature{{ s.feature_count|pluralize }}</span>
+                                    <span>&bull;</span>
+                                    <span>{{ s.created_at|date:"M d, Y H:i" }}</span>
+                                </div>
+                            </div>
+
+                            <div class="flex flex-wrap items-center gap-2 flex-shrink-0">
+                                <a href="{% url 'mapper:dashboard' %}?survey={{ s.id }}"
+                                   class="bg-[#111827] hover:bg-gray-800 text-white text-xs font-medium px-3 py-1.5 rounded-full transition flex items-center gap-1.5">
+                                    <i data-lucide="map-pin" class="w-3.5 h-3.5"></i>
+                                    <span>Open in Map</span>
+                                </a>
+                                {% if s.status == "COMPLETED" %}
+                                <a href="{% url 'mapper:api_survey_export' s.id %}?format=geojson"
+                                   class="bg-white hover:bg-slate-50 text-slate-700 border border-[#E5E7EB] text-xs font-medium px-2.5 py-1.5 rounded-full transition">
+                                    GeoJSON
+                                </a>
+                                <a href="{% url 'mapper:api_survey_export' s.id %}?format=shp"
+                                   class="bg-white hover:bg-slate-50 text-slate-700 border border-[#E5E7EB] text-xs font-medium px-2.5 py-1.5 rounded-full transition">
+                                    .ZIP
+                                </a>
+                                {% endif %}
+                                <form method="post" onsubmit="return confirm('Delete survey \'{{ s.title|escapejs }}\' and all its mapped features?');">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="delete_survey">
+                                    <input type="hidden" name="survey_id" value="{{ s.id }}">
+                                    <button type="submit" class="bg-white hover:bg-red-50 text-red-600 border border-[#E5E7EB] hover:border-red-200 text-xs font-medium px-2.5 py-1.5 rounded-full transition" title="Delete survey">
+                                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <div class="text-center py-14 space-y-3">
+                        <div class="w-12 h-12 rounded-2xl bg-[#FAF9F6] border border-[#E5E7EB] flex items-center justify-center mx-auto text-slate-400">
+                            <i data-lucide="folder-open" class="w-6 h-6"></i>
+                        </div>
+                        <div class="text-sm font-medium text-slate-700">No drone surveys yet</div>
+                        <p class="text-xs text-slate-500">Head back to the map and click "+ New Scan" to upload your first aerial photo.</p>
+                    </div>
+                    {% endif %}
+                </div>
+
+                <!-- TAB 2: PROFILE DETAILS -->
+                <div id="tab-profile" class="account-tab-panel hidden space-y-5">
+                    <div class="pb-4 border-b border-slate-100">
+                        <h1 class="font-display text-lg font-bold text-[#111827]">Profile Details</h1>
+                        <p class="text-xs text-slate-500 mt-0.5">Manage your name, email address, and organization.</p>
+                    </div>
+
+                    <form method="post" class="space-y-4 max-w-md">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="update_profile">
+
+                        <div>
+                            <label for="full_name" class="block text-xs font-medium text-slate-700 mb-1.5">Full Name</label>
+                            <input type="text" id="full_name" name="full_name" value="{{ request.user.get_full_name }}"
+                                class="w-full bg-[#FAF9F6] border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 text-sm text-[#111827] focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 focus:bg-white transition">
+                        </div>
+
+                        <div>
+                            <label for="email" class="block text-xs font-medium text-slate-700 mb-1.5">Email</label>
+                            <input type="email" id="email" name="email" value="{{ request.user.email }}"
+                                class="w-full bg-[#FAF9F6] border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 text-sm text-[#111827] focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 focus:bg-white transition">
+                        </div>
+
+                        <div>
+                            <label for="organization" class="block text-xs font-medium text-slate-700 mb-1.5">Organization <span class="text-slate-400 font-normal">(optional)</span></label>
+                            <input type="text" id="organization" name="organization" value="{{ profile.organization }}"
+                                placeholder="e.g., Horizon Land Surveys"
+                                class="w-full bg-[#FAF9F6] border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 text-sm text-[#111827] focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 focus:bg-white transition">
+                        </div>
+
+                        <button type="submit" class="bg-[#111827] hover:bg-gray-800 text-white font-semibold text-xs px-6 py-2.5 rounded-full transition inline-flex items-center gap-1.5">
+                            <i data-lucide="save" class="w-3.5 h-3.5"></i>
+                            <span>Save Profile</span>
+                        </button>
+                    </form>
+                </div>
+
+                <!-- TAB 3: SECURITY & PASSWORD -->
+                <div id="tab-security" class="account-tab-panel hidden space-y-5">
+                    <div class="pb-4 border-b border-slate-100">
+                        <h1 class="font-display text-lg font-bold text-[#111827]">Security &amp; Password</h1>
+                        <p class="text-xs text-slate-500 mt-0.5">Update your account password to keep your workspace secure.</p>
+                    </div>
+
+                    <form method="post" class="space-y-4 max-w-md">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="change_password">
+
+                        <div>
+                            <label for="current_password" class="block text-xs font-medium text-slate-700 mb-1.5">Current Password</label>
+                            <div class="relative">
+                                <input type="password" id="current_password" name="current_password" required
+                                    placeholder="Enter current password"
+                                    class="w-full bg-[#FAF9F6] border border-[#E5E7EB] rounded-xl pl-3.5 pr-10 py-2.5 text-sm text-[#111827] focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 focus:bg-white transition">
+                                <button type="button" class="toggle-password-btn absolute inset-y-0 right-3 flex items-center text-slate-400 hover:text-slate-700" aria-label="Toggle current password visibility">
+                                    <i data-lucide="eye" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label for="new_password" class="block text-xs font-medium text-slate-700 mb-1.5">New Password</label>
+                            <div class="relative">
+                                <input type="password" id="new_password" name="new_password" required minlength="6"
+                                    placeholder="Min 6 characters"
+                                    class="w-full bg-[#FAF9F6] border border-[#E5E7EB] rounded-xl pl-3.5 pr-10 py-2.5 text-sm text-[#111827] focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 focus:bg-white transition">
+                                <button type="button" class="toggle-password-btn absolute inset-y-0 right-3 flex items-center text-slate-400 hover:text-slate-700" aria-label="Toggle new password visibility">
+                                    <i data-lucide="eye" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label for="confirm_new_password" class="block text-xs font-medium text-slate-700 mb-1.5">Confirm New Password</label>
+                            <div class="relative">
+                                <input type="password" id="confirm_new_password" name="confirm_new_password" required minlength="6"
+                                    placeholder="Repeat new password"
+                                    class="w-full bg-[#FAF9F6] border border-[#E5E7EB] rounded-xl pl-3.5 pr-10 py-2.5 text-sm text-[#111827] focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 focus:bg-white transition">
+                                <button type="button" class="toggle-password-btn absolute inset-y-0 right-3 flex items-center text-slate-400 hover:text-slate-700" aria-label="Toggle confirm new password visibility">
+                                    <i data-lucide="eye" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="bg-[#111827] hover:bg-gray-800 text-white font-semibold text-xs px-6 py-2.5 rounded-full transition inline-flex items-center gap-1.5">
+                            <i data-lucide="key-round" class="w-3.5 h-3.5"></i>
+                            <span>Update Password</span>
+                        </button>
+                    </form>
+                </div>
+
+            </section>
+        </div>
+    </main>
+
+    <footer class="py-6 text-center text-xs text-gray-400">
+        &copy; 2026 LandScan &mdash; Automated Drone Land Mapping
+    </footer>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    if (window.lucide) lucide.createIcons();
+
+    (function () {
+        const VALID_TABS = ["scans", "profile", "security"];
+        const tabButtons = document.querySelectorAll(".account-tab-btn");
+        const tabPanels = document.querySelectorAll(".account-tab-panel");
+
+        function activateTab(tabName, updateHash = false) {
+            const target = VALID_TABS.includes(tabName) ? tabName : "scans";
+
+            tabPanels.forEach((panel) => {
+                if (panel.id === `tab-${target}`) panel.classList.remove("hidden");
+                else panel.classList.add("hidden");
+            });
+
+            tabButtons.forEach((btn) => {
+                if (btn.dataset.tab === target) {
+                    btn.className = "account-tab-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs transition bg-emerald-50 text-emerald-800 font-semibold";
+                } else {
+                    btn.className = "account-tab-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs transition text-slate-600 hover:bg-slate-50 hover:text-slate-900 font-medium";
+                }
+            });
+
+            if (updateHash && window.location.hash !== `#${target}`) {
+                history.replaceState(null, "", `#${target}`);
+            }
+        }
+
+        function syncFromHash() {
+            const h = (window.location.hash || "").replace("#", "").toLowerCase();
+            activateTab(VALID_TABS.includes(h) ? h : "scans", false);
+        }
+
+        tabButtons.forEach((btn) => {
+            btn.addEventListener("click", function () {
+                activateTab(this.dataset.tab, true);
+            });
+        });
+
+        window.addEventListener("hashchange", syncFromHash);
+        syncFromHash();
+
+        document.querySelectorAll(".toggle-password-btn").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+                const input = this.parentElement.querySelector("input");
+                if (!input) return;
+                const show = input.type === "password";
+                input.type = show ? "text" : "password";
+                this.innerHTML = `<i data-lucide="${show ? "eye-off" : "eye"}" class="w-4 h-4"></i>`;
+                if (window.lucide) lucide.createIcons({ root: this });
+            });
+        });
+    })();
+</script>
+{% endblock %}

@@ -1,5 +1,5 @@
 """
-Self-contained FastAPI AI Inference Worker for Hugging Face Spaces (Port 7860).
+Self-contained FastAPI AI Inference Worker for Google Colab / Remote GPU.
 Runs SAM 2.1 Tiny zero-shot segmentation, spectral crosswalk/road filtering,
 architectural corner regularization, and Voronoi non-overlapping parcel generation,
 then writes GeoJSON documents directly to MongoDB Atlas.

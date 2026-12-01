@@ -2,7 +2,7 @@
 Asynchronous and Synchronous Pipeline Execution Runner.
 Resolves the AI worker URL in priority order:
   1. MongoDB `db.system_config.find_one({"_id": "ai_worker"})["url"]` (dynamic Colab/Cloudflare tunnel)
-  2. `settings.HF_WORKER_URL` from environment
+  2. `settings.AI_WORKER_URL` (or `settings.HF_WORKER_URL`) from environment
   3. Local SAM 2.1 inference fallback (if PyTorch/Ultralytics/Rasterio are installed)
 """
 
@@ -27,7 +27,10 @@ def _resolve_worker_url(db) -> str:
     except Exception as exc:
         logger.warning(f"Could not read ai_worker config from MongoDB: {exc}")
 
-    return getattr(settings, "HF_WORKER_URL", "").strip().rstrip("/")
+    return (
+        getattr(settings, "AI_WORKER_URL", "")
+        or getattr(settings, "HF_WORKER_URL", "")
+    ).strip().rstrip("/")
 
 
 def _dispatch_to_worker(survey_id: str, survey_doc: dict, base_worker_url: str):

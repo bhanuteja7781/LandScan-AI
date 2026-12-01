@@ -195,8 +195,9 @@ DATABASES = {
 MONGODB_URI = os.getenv("MONGODB_URI", "")
 MONGODB_DB_NAME = os.getenv("MONGODB_DB_NAME", "landscan_ai")
 
-# Hugging Face Spaces AI Worker (empty = local fallback)
-HF_WORKER_URL = os.getenv("HF_WORKER_URL", "").rstrip("/")
+# Remote AI Worker URL (Google Colab + Cloudflare Tunnel; empty = local fallback)
+AI_WORKER_URL = (os.getenv("AI_WORKER_URL") or os.getenv("HF_WORKER_URL", "")).strip().rstrip("/")
+HF_WORKER_URL = AI_WORKER_URL
 WORKER_SECRET_KEY = os.getenv("WORKER_SECRET_KEY", "")
 
 

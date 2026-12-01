@@ -14,7 +14,7 @@ services:
         sync: false
       - key: MONGODB_DB_NAME
         value: landscan_ai
-      - key: HF_WORKER_URL
+      - key: AI_WORKER_URL
         sync: false
       - key: WORKER_SECRET_KEY
         sync: false

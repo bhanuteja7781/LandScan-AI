@@ -90,6 +90,37 @@ def landing_view(request):
     return render(request, "mapper/landing.html")
 
 
+def _upsert_mongo_user(user: User, organization: str = ""):
+    """
+    Syncs a Django User into MongoDB `db.users` so accounts survive Render SQLite resets.
+    """
+    try:
+        db = get_db()
+        pattern = re.compile(f"^{re.escape(user.username)}$", re.IGNORECASE)
+        full_name = user.get_full_name().strip()
+        update_doc = {
+            "username": user.username,
+            "email": user.email or "",
+            "full_name": full_name,
+            "password_hash": user.password,
+        }
+        if organization is not None:
+            update_doc["organization"] = organization
+        db.users.update_one(
+            {"username": pattern},
+            {
+                "$set": update_doc,
+                "$setOnInsert": {
+                    "_id": str(uuid.uuid4()),
+                    "created_at": datetime.now(timezone.utc),
+                },
+            },
+            upsert=True,
+        )
+    except Exception:
+        pass
+
+
 def demo_login_view(request):
     """
     One-click demo workspace entry.
@@ -120,6 +151,8 @@ def login_view(request):
                 user = authenticate(request, username=matched_user.username, password=password)
 
         if user is not None:
+            profile, _ = SurveyorProfile.objects.get_or_create(user=user)
+            _upsert_mongo_user(user, profile.organization)
             login(request, user)
             next_url = request.GET.get("next") or "mapper:dashboard"
             return redirect(next_url)
@@ -153,15 +186,24 @@ def register_view(request):
             "organization": organization,
         }
 
+        db = get_db()
+        uname_exists = User.objects.filter(username__iexact=username).exists() or (
+            db.users.find_one({"username": re.compile(f"^{re.escape(username)}$", re.IGNORECASE)}, {"_id": 1}) is not None
+        )
+        email_exists = bool(email) and (
+            User.objects.filter(email__iexact=email).exists()
+            or db.users.find_one({"email": re.compile(f"^{re.escape(email)}$", re.IGNORECASE)}, {"_id": 1}) is not None
+        )
+
         if not username or not password:
             error = "Username and password are required."
         elif password != confirm_password:
             error = "Passwords do not match."
         elif len(password) < 6:
             error = "Password must be at least 6 characters."
-        elif User.objects.filter(username__iexact=username).exists():
+        elif uname_exists:
             error = "That username is already taken."
-        elif email and User.objects.filter(email__iexact=email).exists():
+        elif email_exists:
             error = "An account with this email already exists."
         else:
             name_parts = full_name.split(None, 1)
@@ -178,6 +220,8 @@ def register_view(request):
             profile, _ = SurveyorProfile.objects.get_or_create(user=user)
             profile.organization = organization
             profile.save()
+
+            _upsert_mongo_user(user, organization)
 
             login(request, user)
             return redirect("mapper:dashboard")
@@ -229,6 +273,7 @@ def account_view(request):
             else:
                 request.user.set_password(new_password)
                 request.user.save()
+                _upsert_mongo_user(request.user, profile.organization)
                 update_session_auth_hash(request, request.user)
                 messages.success(request, "Password updated successfully.")
             return redirect(f"{reverse('mapper:account')}#security")
@@ -246,6 +291,7 @@ def account_view(request):
 
         profile.organization = organization
         profile.save()
+        _upsert_mongo_user(request.user, organization)
         messages.success(request, "Workspace profile updated.")
         return redirect(f"{reverse('mapper:account')}#profile")
 

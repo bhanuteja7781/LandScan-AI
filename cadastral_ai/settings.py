@@ -220,6 +220,15 @@ LOGIN_URL = "/login/"
 LOGIN_REDIRECT_URL = "/workspace/"
 LOGOUT_REDIRECT_URL = "/"
 
+AUTHENTICATION_BACKENDS = [
+    "mapper.auth_backend.MongoAuthBackend",
+    "django.contrib.auth.backends.ModelBackend",
+]
+
+SESSION_ENGINE = "django.contrib.sessions.backends.signed_cookies"
+SESSION_COOKIE_AGE = 1209600  # 14 days
+SESSION_COOKIE_HTTPONLY = True
+
 
 # -----------------------------------------------------------------------------
 # Password Validation

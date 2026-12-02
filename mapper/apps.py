@@ -18,6 +18,8 @@ class MapperConfig(AppConfig):
             from .mongo import get_db
 
             db = get_db()
+            db.users.create_index([("username", 1)])
+            db.users.create_index([("email", 1)])
             db.surveys.create_index([("owner_id", 1), ("created_at", -1)])
             db.parcels.create_index([("survey_id", 1), ("feature_type", 1)])
             db.parcels.create_index([("geometry", "2dsphere")])

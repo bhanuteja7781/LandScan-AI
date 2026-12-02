@@ -2,6 +2,7 @@ django
 djangorestframework
 gunicorn
 whitenoise
+dj-database-url
 pymongo
 dnspython
 python-dotenv

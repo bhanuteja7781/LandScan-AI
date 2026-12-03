@@ -79,22 +79,19 @@ def _run_survey_task(survey_id):
 
         # Local fallback (only available when full AI dependencies are installed)
         try:
-            from .inference import run_orthophoto_inference
-            from .vectorizer import vectorize_and_save_parcels
+            from ai_worker.cadastral_engine import process_geotiff_cadastral
         except ImportError:
             raise RuntimeError(
                 "AI Worker is currently offline. Start the Colab worker cell and retry."
             )
 
-        logger.info(f"Started local processing for survey {sid}")
-        class_mask, confidence_map, transform, crs, bounds, preview_url = run_orthophoto_inference(survey_doc)
-        total_parcels = vectorize_and_save_parcels(
-            survey_id=sid,
-            class_mask=class_mask,
-            confidence_map=confidence_map,
-            transform=transform,
-            src_crs=crs,
-        )
+        logger.info(f"Started local Cadastral AI processing for survey {sid}")
+        ortho_path = Path(settings.MEDIA_ROOT) / survey_doc["orthophoto_path"]
+        bounds, preview_url, parcel_docs = process_geotiff_cadastral(ortho_path, sid)
+
+        db.parcels.delete_many({"survey_id": sid})
+        if parcel_docs:
+            db.parcels.insert_many(parcel_docs)
 
         db.surveys.update_one(
             {"_id": sid},
@@ -107,7 +104,7 @@ def _run_survey_task(survey_id):
                 }
             },
         )
-        print(f"[AI Pipeline] COMPLETED survey {sid}: {total_parcels} features extracted.", flush=True)
+        print(f"[AI Pipeline] COMPLETED survey {sid}: {len(parcel_docs)} features extracted.", flush=True)
 
     except Exception as exc:
         err_msg = f"{type(exc).__name__}: {str(exc)}\n{traceback.format_exc()}"

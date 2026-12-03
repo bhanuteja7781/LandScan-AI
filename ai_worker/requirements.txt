@@ -4,6 +4,11 @@ python-multipart
 pymongo
 dnspython
 ultralytics
+transformers
+segmentation-models-pytorch
+timm
+albumentations
+scipy
 rasterio
 shapely
 pyproj

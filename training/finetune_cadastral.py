@@ -85,39 +85,41 @@ def _load_hf_dataset_tiles(
     out_images_dir.mkdir(parents=True, exist_ok=True)
     out_masks_dir.mkdir(parents=True, exist_ok=True)
 
-    ds = None
-    chosen_repo = None
     for repo in repo_candidates:
+        saved_pairs = []
         try:
             print(f"[HF Dataset] Trying {repo} (streaming=True)...")
             ds = load_dataset(repo, split="train", streaming=True)
-            chosen_repo = repo
-            break
+
+            # Strip auto-inferred ImageFolder ClassLabel column if present (keeps Image mask columns)
+            features = getattr(ds, "features", None) or {}
+            col_names = getattr(ds, "column_names", None) or []
+            if "label" in col_names and "label" in features and type(features["label"]).__name__ == "ClassLabel":
+                ds = ds.remove_columns(["label"])
+
+            for idx, sample in enumerate(ds):
+                if len(saved_pairs) >= max_samples:
+                    break
+                img_np, bin_mask = _extract_image_and_mask_from_hf_sample(sample)
+                if img_np is None or np.mean(bin_mask > 0) < 0.01:
+                    continue
+
+                cls_mask = np.where(bin_mask > 0, positive_class_id, 3).astype(np.uint8)
+                img_path = out_images_dir / f"{prefix}_{idx:05d}.png"
+                msk_path = out_masks_dir / f"{prefix}_{idx:05d}.png"
+                cv2.imwrite(str(img_path), cv2.cvtColor(img_np, cv2.COLOR_RGB2BGR))
+                cv2.imwrite(str(msk_path), cls_mask)
+                saved_pairs.append((img_path, msk_path))
+
+            if saved_pairs:
+                print(f"[HF Dataset] Loaded {len(saved_pairs)} tiles from {repo} ({CLASS_NAMES[positive_class_id]}).")
+                return saved_pairs
+            print(f"[HF Dataset] {repo} yielded 0 valid mask tiles; trying next candidate...")
         except Exception as exc:
-            print(f"[HF Dataset] {repo} unavailable ({exc}); trying fallback...")
+            print(f"[HF Dataset] {repo} failed ({exc}); trying next candidate...")
 
-    if ds is None:
-        print(f"[HF Dataset] Warning: No dataset available for {prefix}.")
-        return []
-
-    saved_pairs = []
-    for idx, sample in enumerate(ds):
-        if len(saved_pairs) >= max_samples:
-            break
-        img_np, bin_mask = _extract_image_and_mask_from_hf_sample(sample)
-        if img_np is None or np.mean(bin_mask > 0) < 0.01:
-            continue
-
-        # Positive pixels -> target class (1=Building or 2=Road); remaining terrain -> Class 3 (Land Plot)
-        cls_mask = np.where(bin_mask > 0, positive_class_id, 3).astype(np.uint8)
-        img_path = out_images_dir / f"{prefix}_{idx:05d}.png"
-        msk_path = out_masks_dir / f"{prefix}_{idx:05d}.png"
-        cv2.imwrite(str(img_path), cv2.cvtColor(img_np, cv2.COLOR_RGB2BGR))
-        cv2.imwrite(str(msk_path), cls_mask)
-        saved_pairs.append((img_path, msk_path))
-
-    print(f"[HF Dataset] Loaded {len(saved_pairs)} tiles from {chosen_repo} ({CLASS_NAMES[positive_class_id]}).")
-    return saved_pairs
+    print(f"[HF Dataset] Warning: No dataset available for {prefix}; continuing with remaining sources.")
+    return []
 
 
 def rasterize_landscan_export(tif_path: Path, geojson_path: Path, out_images_dir: Path, out_masks_dir: Path, tile_size: int = 512):
@@ -308,7 +310,13 @@ def train_cadastral_model(args):
             prefix="hf_bldg",
         )
         road_pairs = _load_hf_dataset_tiles(
-            ["hotosm/vhr-highway-segmentation", "lammtfkday/massachusetts-roads"],
+            [
+                "hotosm/vhr-highway-segmentation",
+                "blanchon/Massachusetts_Roads",
+                "dgural/massachusetts-roads",
+                "nateraw/massachusetts-roads",
+                "lammtfkday/massachusetts-roads",
+            ],
             positive_class_id=2,
             max_samples=args.max_roads,
             out_images_dir=images_dir,

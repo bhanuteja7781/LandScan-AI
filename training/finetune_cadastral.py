@@ -94,7 +94,7 @@ def _load_hf_dataset_tiles(
             # Strip auto-inferred ImageFolder ClassLabel column if present (keeps Image mask columns)
             features = getattr(ds, "features", None) or {}
             col_names = getattr(ds, "column_names", None) or []
-            if "label" in col_names and "label" in features and type(features["label"]).__name__ == "ClassLabel":
+            if "label" in col_names and type(features.get("label")).__name__ != "Image":
                 ds = ds.remove_columns(["label"])
 
             for idx, sample in enumerate(ds):
@@ -433,7 +433,7 @@ if __name__ == "__main__":
     parser.add_argument("--landscan-exports", default="", help="Dir of .tif + .geojson exports (5x oversampled)")
     parser.add_argument("--demo-synthetic", action="store_true")
     parser.add_argument("--no-pretrained-encoder", action="store_true")
-    parser.add_argument("--encoder", default="mit_b3")
+    parser.add_argument("--encoder", default="resnet34")
     parser.add_argument("--epochs", type=int, default=25)
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--lr", type=float, default=3e-4)

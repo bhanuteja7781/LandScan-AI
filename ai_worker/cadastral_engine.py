@@ -85,7 +85,7 @@ def get_semantic_model():
                     import segmentation_models_pytorch as smp
 
                     ckpt = torch.load(local_path, map_location=device, weights_only=False)
-                    encoder_name = ckpt.get("encoder_name", "mit_b3") if isinstance(ckpt, dict) else "mit_b3"
+                    encoder_name = ckpt.get("encoder_name", "resnet34") if isinstance(ckpt, dict) else "resnet34"
                     state_dict = ckpt.get("state_dict", ckpt) if isinstance(ckpt, dict) else ckpt
 
                     model = smp.UnetPlusPlus(encoder_name=encoder_name, encoder_weights=None, in_channels=3, classes=4)

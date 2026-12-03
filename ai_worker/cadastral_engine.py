@@ -165,7 +165,7 @@ def extract_valid_mask_and_boundary(dataset_mask_arr: np.ndarray, rgb_uint8: np.
     h, w, _ = rgb_uint8.shape
     valid_mask = (dataset_mask_arr > 0) if dataset_mask_arr is not None else np.ones((h, w), dtype=bool)
 
-    near_black = ((rgb_uint8[:, :, 0] < 15) & (rgb_uint8[:, :, 1] < 15) & (rgb_uint8[:, :, 2] < 15)).astype(np.uint8)
+    near_black = ((rgb_uint8[:, :, 0] < 25) & (rgb_uint8[:, :, 1] < 25) & (rgb_uint8[:, :, 2] < 25)).astype(np.uint8)
     flood_mask = np.zeros((h + 2, w + 2), dtype=np.uint8)
     border_seeds = []
     for x in range(0, w, max(1, w // 64)):
@@ -308,8 +308,8 @@ def run_stage_a_tiled_segmentation(rgb_uint8: np.ndarray, valid_mask: np.ndarray
                     bldg_sem = np.sum(probs[list(ADE_BUILDING_IDS)], axis=0)
                     road_sem = np.sum(probs[list(ADE_ROAD_IDS)], axis=0)
                     bldg_rad, road_rad = _radiometric_building_road_cues(patch)
-                    bldg_tile = np.clip(0.80 * bldg_sem + 0.20 * bldg_rad, 0.0, 1.0)
-                    road_tile = np.clip(0.70 * road_sem + 0.30 * road_rad, 0.0, 1.0)
+                    bldg_tile = np.clip(np.maximum(bldg_sem, 0.55 * bldg_rad) + 0.25 * bldg_sem, 0.0, 1.0)
+                    road_tile = np.clip(0.55 * road_sem + 0.45 * road_rad, 0.0, 1.0)
                 else:
                     bldg_tile, road_tile = _radiometric_building_road_cues(patch)
 
@@ -481,11 +481,62 @@ def process_geotiff_cadastral(tif_path: str | Path, survey_id: str):
     preview_data_url = encode_rgba_preview_data_url(rgb_uint8, valid_mask)
     gsd_m = _estimate_gsd_meters(scaled_transform, src_crs, center_lat)
 
-    # Stage A
+    # Stage A + B: If custom fine-tuned model is active, use Stage A -> prompted SAM 2.1.
+    # In out-of-the-box nadir mode, combine Stage A with SAM 2.1 nadir isolation inside valid_mask
+    # so pitched/shingled/flat roofs are never missed when ADE20K street-level scores are low.
+    _, _, sem_kind = get_semantic_model()
     bldg_prob, road_prob = run_stage_a_tiled_segmentation(rgb_uint8, valid_mask)
-
-    # Stage B
     refined_buildings = run_stage_b_sam_refinement(rgb_uint8, bldg_prob, valid_mask, gsd_m)
+
+    if sem_kind != "custom_smp" and len(refined_buildings) < 5:
+        try:
+            sam_model = get_sam_model()
+            nadir_tile = 1024
+            sq_m_per_px = gsd_m * gsd_m
+            for ty in range(0, new_h, nadir_tile):
+                for tx in range(0, new_w, nadir_tile):
+                    ah, aw = min(nadir_tile, new_h - ty), min(nadir_tile, new_w - tx)
+                    vm_sub = valid_mask[ty : ty + ah, tx : tx + aw]
+                    if np.mean(vm_sub) < 0.05:
+                        continue
+                    t_rgb = rgb_uint8[ty : ty + ah, tx : tx + aw]
+                    res = sam_model.predict(t_rgb, verbose=False)
+                    if not res or res[0].masks is None:
+                        continue
+                    t_gray = cv2.cvtColor(t_rgb, cv2.COLOR_RGB2GRAY)
+                    t_hsv = cv2.cvtColor(t_rgb, cv2.COLOR_RGB2HSV)
+                    t_lap = cv2.Laplacian(t_gray, cv2.CV_32F)
+                    m_data = res[0].masks.data
+                    c_data = res[0].boxes.conf if res[0].boxes is not None else None
+                    for i in range(m_data.shape[0]):
+                        m_np = (m_data[i].cpu().numpy() > 0.5)
+                        if m_np.shape != (ah, aw):
+                            m_np = cv2.resize(m_np.astype(np.uint8), (aw, ah), interpolation=cv2.INTER_NEAREST) > 0
+                        m_np = m_np & vm_sub
+                        px_a = int(np.count_nonzero(m_np))
+                        a_sqm = px_a * sq_m_per_px
+                        if a_sqm < MIN_BUILDING_AREA_SQM or a_sqm > 2200.0:
+                            continue
+                        cnts, _ = cv2.findContours(m_np.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+                        if not cnts:
+                            continue
+                        pts = max(cnts, key=cv2.contourArea).reshape(-1, 2)
+                        if len(pts) < 4:
+                            continue
+                        sp = shapely.geometry.Polygon(pts).buffer(0)
+                        if sp.is_empty or sp.area <= 0:
+                            continue
+                        mr = sp.minimum_rotated_rectangle
+                        rect = float(sp.area) / max(1e-6, float(mr.area))
+                        g_mean = float(np.mean(t_gray[m_np]))
+                        s_mean = float(np.mean(t_hsv[:, :, 1][m_np]))
+                        l_var = float(np.var(t_lap[m_np]))
+                        is_road_like = (s_mean < 30.0 and l_var > 600.0) or (a_sqm > 450.0 and s_mean < 25.0 and 55.0 <= g_mean <= 135.0 and rect < 0.78)
+                        if not is_road_like and rect >= 0.68:
+                            cf = float(c_data[i].item()) if c_data is not None and i < len(c_data) else 0.88
+                            refined_buildings.append((m_np, tx, ty, round(float(np.clip(cf, 0.60, 0.99)), 3)))
+        except Exception as exc:
+            logger.warning(f"Nadir SAM fallback failed: {exc}")
 
     src_crs_str = str(src_crs).upper() if src_crs else ""
     if src_crs and src_crs_str not in ("EPSG:4326", "4326", "+PROJ=LONGLAT +DATUM=WGS84 +NO_DEFS"):

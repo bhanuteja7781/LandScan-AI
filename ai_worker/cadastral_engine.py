@@ -253,6 +253,11 @@ def _radiometric_building_road_cues(tile_rgb: np.ndarray):
     terracotta = (r - g > 22) & (r - b > 32)
     bldg_raw = (bright_roof | terracotta).astype(np.uint8)
     bldg_cue = cv2.morphologyEx(bldg_raw, cv2.MORPH_OPEN, np.ones((7, 7), np.uint8)).astype(np.float32)
+    # Reject vegetation (ExG = 2G - R - B > 14) and bare dirt/gravel from Stage A building probs
+    exg = 2.0 * tile_rgb[:, :, 1].astype(np.float32) - tile_rgb[:, :, 0].astype(np.float32) - tile_rgb[:, :, 2].astype(np.float32)
+    veg_mask = exg > 14.0
+    bldg_cue[veg_mask] = 0.0
+    road_cue[veg_mask] = 0.0
     return bldg_cue, road_cue
 
 
@@ -507,6 +512,7 @@ def process_geotiff_cadastral(tif_path: str | Path, survey_id: str):
                     t_gray = cv2.cvtColor(t_rgb, cv2.COLOR_RGB2GRAY)
                     t_hsv = cv2.cvtColor(t_rgb, cv2.COLOR_RGB2HSV)
                     t_lap = cv2.Laplacian(t_gray, cv2.CV_32F)
+                    t_exg = 2.0 * t_rgb[:, :, 1].astype(np.float32) - t_rgb[:, :, 0].astype(np.float32) - t_rgb[:, :, 2].astype(np.float32)
                     m_data = res[0].masks.data
                     c_data = res[0].boxes.conf if res[0].boxes is not None else None
                     for i in range(m_data.shape[0]):
@@ -517,6 +523,10 @@ def process_geotiff_cadastral(tif_path: str | Path, survey_id: str):
                         px_a = int(np.count_nonzero(m_np))
                         a_sqm = px_a * sq_m_per_px
                         if a_sqm < MIN_BUILDING_AREA_SQM or a_sqm > 15000.0:
+                            continue
+                        # Reject green vegetation / lawn strips and bare soil/gravel
+                        exg_mean = float(np.mean(t_exg[m_np]))
+                        if exg_mean > 12.0:
                             continue
                         cnts, _ = cv2.findContours(m_np.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
                         if not cnts:
@@ -544,8 +554,8 @@ def process_geotiff_cadastral(tif_path: str | Path, survey_id: str):
                             or (aspect > 3.2)
                             or (a_sqm > 450.0 and s_mean < 22.0 and 45.0 <= g_mean <= 130.0 and rect < 0.72)
                         )
-                        is_bright_or_colored_roof = (g_mean > 135.0) or (s_mean >= 22.0)
-                        if not is_road_like and rect >= 0.55 and (is_bright_or_colored_roof or rect >= 0.72):
+                        is_bright_or_colored_roof = (g_mean > 150.0) or (s_mean >= 35.0 and g_mean > 90.0)
+                        if not is_road_like and rect >= 0.65 and (is_bright_or_colored_roof or rect >= 0.78):
                             cf = float(c_data[i].item()) if c_data is not None and i < len(c_data) else 0.88
                             refined_buildings.append((m_np, tx, ty, round(float(np.clip(cf, 0.60, 0.99)), 3)))
         except Exception as exc:
@@ -575,10 +585,10 @@ def process_geotiff_cadastral(tif_path: str | Path, survey_id: str):
                 if area_sqm >= MIN_BUILDING_AREA_SQM:
                     building_entries.append((p_reg, area_sqm, perim_m, conf))
 
-    # Extract clean Road polygons from road_prob > 0.62 (broken free of shadow/grass tendrils)
+    # Extract clean Road polygons from road_prob > 0.52 (broken free of shadow/grass tendrils)
     road_entries = []
-    road_bin = ((road_prob > 0.62) & valid_mask).astype(np.uint8)
-    road_bin = cv2.morphologyEx(road_bin, cv2.MORPH_OPEN, np.ones((9, 9), np.uint8))
+    road_bin = ((road_prob > 0.52) & valid_mask).astype(np.uint8)
+    road_bin = cv2.morphologyEx(road_bin, cv2.MORPH_OPEN, np.ones((11, 11), np.uint8))
     road_bin = cv2.morphologyEx(road_bin, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
     for geom_dict, val in rasterio.features.shapes(road_bin, mask=road_bin, transform=scaled_transform):
         if int(val) != 1:

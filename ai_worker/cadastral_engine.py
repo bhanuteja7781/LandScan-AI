@@ -235,8 +235,8 @@ def encode_rgba_preview_data_url(rgb_uint8: np.ndarray, valid_mask: np.ndarray) 
 
 def _estimate_gsd_meters(scaled_transform, src_crs, center_lat: float) -> float:
     px_size = 0.5 * (abs(float(scaled_transform.a)) + abs(float(scaled_transform.e)))
-    crs_str = str(src_crs).upper() if src_crs else ""
-    if "4326" in crs_str or "LONGLAT" in crs_str or px_size < 0.01:
+    is_geo = bool(getattr(src_crs, "is_geographic", False)) if src_crs is not None else (px_size < 0.005)
+    if is_geo:
         return max(0.02, px_size * 111320.0 * max(0.2, math.cos(math.radians(center_lat))))
     return max(0.02, px_size)
 
@@ -575,15 +575,15 @@ def process_geotiff_cadastral(tif_path: str | Path, survey_id: str):
                 if area_sqm >= MIN_BUILDING_AREA_SQM:
                     building_entries.append((p_reg, area_sqm, perim_m, conf))
 
-    # Extract clean Road polygons from road_prob > 0.60 (broken free of shadow/grass tendrils)
+    # Extract clean Road polygons from road_prob > 0.62 (broken free of shadow/grass tendrils)
     road_entries = []
-    road_bin = ((road_prob > 0.60) & valid_mask).astype(np.uint8)
-    road_bin = cv2.morphologyEx(road_bin, cv2.MORPH_OPEN, np.ones((7, 7), np.uint8))
-    road_bin = cv2.morphologyEx(road_bin, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+    road_bin = ((road_prob > 0.62) & valid_mask).astype(np.uint8)
+    road_bin = cv2.morphologyEx(road_bin, cv2.MORPH_OPEN, np.ones((9, 9), np.uint8))
+    road_bin = cv2.morphologyEx(road_bin, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
     for geom_dict, val in rasterio.features.shapes(road_bin, mask=road_bin, transform=scaled_transform):
         if int(val) != 1:
             continue
-        shp = shapely.make_valid(reproject(shapely.geometry.shape(geom_dict))).buffer(0).simplify(0.000018, preserve_topology=True)
+        shp = shapely.make_valid(reproject(shapely.geometry.shape(geom_dict))).buffer(0).simplify(0.00002, preserve_topology=True)
         polys = list(shp.geoms) if isinstance(shp, shapely.geometry.MultiPolygon) else ([shp] if isinstance(shp, shapely.geometry.Polygon) else [])
         for p in polys:
             area_sqm, perim_m, _ = _compute_utm_metrics(p, utm_transformers)

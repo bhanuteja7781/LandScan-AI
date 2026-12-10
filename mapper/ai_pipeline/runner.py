@@ -74,8 +74,18 @@ def _run_survey_task(survey_id):
 
         worker_url = _resolve_worker_url(db)
         if worker_url:
-            _dispatch_to_worker(sid, survey_doc, worker_url)
-            return
+            try:
+                _dispatch_to_worker(sid, survey_doc, worker_url)
+                return
+            except requests.exceptions.RequestException as net_exc:
+                logger.warning(f"Remote AI worker unreachable ({net_exc}); checking local fallback...")
+                try:
+                    from ai_worker.cadastral_engine import process_geotiff_cadastral  # noqa: F401
+                except ImportError:
+                    raise RuntimeError(
+                        "AI Worker is currently offline or its tunnel expired. "
+                        "Re-run Cell 3 in LandScan_Colab_Worker.ipynb and click Retry."
+                    )
 
         # Local fallback (only available when full AI dependencies are installed)
         try:

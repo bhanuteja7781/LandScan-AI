@@ -168,16 +168,17 @@ def extract_valid_mask_and_boundary(dataset_mask_arr: np.ndarray, rgb_uint8: np.
     near_black = ((rgb_uint8[:, :, 0] < 25) & (rgb_uint8[:, :, 1] < 25) & (rgb_uint8[:, :, 2] < 25)).astype(np.uint8)
     flood_mask = np.zeros((h + 2, w + 2), dtype=np.uint8)
     border_seeds = []
-    for x in range(0, w, max(1, w // 64)):
-        if near_black[0, x]:
-            border_seeds.append((x, 0))
-        if near_black[h - 1, x]:
-            border_seeds.append((x, h - 1))
-    for y in range(0, h, max(1, h // 64)):
-        if near_black[y, 0]:
-            border_seeds.append((0, y))
-        if near_black[y, w - 1]:
-            border_seeds.append((w - 1, y))
+    for offset in (0, 4):
+        for x in range(0, w, max(1, w // 64)):
+            if near_black[offset, x]:
+                border_seeds.append((x, offset))
+            if near_black[h - 1 - offset, x]:
+                border_seeds.append((x, h - 1 - offset))
+        for y in range(0, h, max(1, h // 64)):
+            if near_black[y, offset]:
+                border_seeds.append((offset, y))
+            if near_black[y, w - 1 - offset]:
+                border_seeds.append((w - 1 - offset, y))
 
     work = near_black.copy()
     for sx, sy in border_seeds:
@@ -348,7 +349,7 @@ def run_stage_b_sam_refinement(rgb_uint8: np.ndarray, bldg_prob: np.ndarray, val
     for lbl in range(1, num_labels):
         px_area = int(stats[lbl, cv2.CC_STAT_AREA])
         area_sqm = px_area * sq_m_per_px
-        if area_sqm < MIN_BUILDING_AREA_SQM or area_sqm > 3500.0:
+        if area_sqm < MIN_BUILDING_AREA_SQM or area_sqm > 15000.0:
             continue
 
         bx = int(stats[lbl, cv2.CC_STAT_LEFT])
@@ -515,7 +516,7 @@ def process_geotiff_cadastral(tif_path: str | Path, survey_id: str):
                         m_np = m_np & vm_sub
                         px_a = int(np.count_nonzero(m_np))
                         a_sqm = px_a * sq_m_per_px
-                        if a_sqm < MIN_BUILDING_AREA_SQM or a_sqm > 2200.0:
+                        if a_sqm < MIN_BUILDING_AREA_SQM or a_sqm > 15000.0:
                             continue
                         cnts, _ = cv2.findContours(m_np.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
                         if not cnts:
@@ -528,11 +529,23 @@ def process_geotiff_cadastral(tif_path: str | Path, survey_id: str):
                             continue
                         mr = sp.minimum_rotated_rectangle
                         rect = float(sp.area) / max(1e-6, float(mr.area))
+                        mr_coords = list(mr.exterior.coords)
+                        if len(mr_coords) >= 4:
+                            s1 = math.hypot(mr_coords[1][0] - mr_coords[0][0], mr_coords[1][1] - mr_coords[0][1])
+                            s2 = math.hypot(mr_coords[2][0] - mr_coords[1][0], mr_coords[2][1] - mr_coords[1][1])
+                            aspect = max(s1, s2) / max(1e-6, min(s1, s2))
+                        else:
+                            aspect = 1.0
                         g_mean = float(np.mean(t_gray[m_np]))
                         s_mean = float(np.mean(t_hsv[:, :, 1][m_np]))
                         l_var = float(np.var(t_lap[m_np]))
-                        is_road_like = (s_mean < 30.0 and l_var > 600.0) or (a_sqm > 450.0 and s_mean < 25.0 and 55.0 <= g_mean <= 135.0 and rect < 0.78)
-                        if not is_road_like and rect >= 0.68:
+                        is_road_like = (
+                            (s_mean < 28.0 and l_var > 600.0)
+                            or (aspect > 3.2)
+                            or (a_sqm > 450.0 and s_mean < 22.0 and 45.0 <= g_mean <= 130.0 and rect < 0.72)
+                        )
+                        is_bright_or_colored_roof = (g_mean > 135.0) or (s_mean >= 22.0)
+                        if not is_road_like and rect >= 0.55 and (is_bright_or_colored_roof or rect >= 0.72):
                             cf = float(c_data[i].item()) if c_data is not None and i < len(c_data) else 0.88
                             refined_buildings.append((m_np, tx, ty, round(float(np.clip(cf, 0.60, 0.99)), 3)))
         except Exception as exc:
@@ -562,14 +575,15 @@ def process_geotiff_cadastral(tif_path: str | Path, survey_id: str):
                 if area_sqm >= MIN_BUILDING_AREA_SQM:
                     building_entries.append((p_reg, area_sqm, perim_m, conf))
 
-    # Extract Road polygons from road_prob > 0.45
+    # Extract clean Road polygons from road_prob > 0.60 (broken free of shadow/grass tendrils)
     road_entries = []
-    road_bin = ((road_prob > 0.45) & valid_mask).astype(np.uint8)
+    road_bin = ((road_prob > 0.60) & valid_mask).astype(np.uint8)
+    road_bin = cv2.morphologyEx(road_bin, cv2.MORPH_OPEN, np.ones((7, 7), np.uint8))
     road_bin = cv2.morphologyEx(road_bin, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
     for geom_dict, val in rasterio.features.shapes(road_bin, mask=road_bin, transform=scaled_transform):
         if int(val) != 1:
             continue
-        shp = shapely.make_valid(reproject(shapely.geometry.shape(geom_dict))).buffer(0).simplify(0.000008, preserve_topology=True)
+        shp = shapely.make_valid(reproject(shapely.geometry.shape(geom_dict))).buffer(0).simplify(0.000018, preserve_topology=True)
         polys = list(shp.geoms) if isinstance(shp, shapely.geometry.MultiPolygon) else ([shp] if isinstance(shp, shapely.geometry.Polygon) else [])
         for p in polys:
             area_sqm, perim_m, _ = _compute_utm_metrics(p, utm_transformers)

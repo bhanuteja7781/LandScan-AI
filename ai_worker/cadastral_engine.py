@@ -246,7 +246,7 @@ def _radiometric_building_road_cues(tile_rgb: np.ndarray):
     hsv = cv2.cvtColor(tile_rgb, cv2.COLOR_RGB2HSV)
     r, g, b = tile_rgb[:, :, 0].astype(np.int16), tile_rgb[:, :, 1].astype(np.int16), tile_rgb[:, :, 2].astype(np.int16)
 
-    asphalt = ((gray >= 45) & (gray <= 135) & (hsv[:, :, 1] < 32)).astype(np.uint8)
+    asphalt = ((gray >= 40) & (gray <= 108) & (hsv[:, :, 1] < 24)).astype(np.uint8)
     road_cue = cv2.morphologyEx(asphalt, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8)).astype(np.float32)
 
     bright_roof = (gray > 175) & (hsv[:, :, 1] < 55)
@@ -551,11 +551,11 @@ def process_geotiff_cadastral(tif_path: str | Path, survey_id: str):
                         l_var = float(np.var(t_lap[m_np]))
                         is_road_like = (
                             (s_mean < 28.0 and l_var > 600.0)
-                            or (aspect > 3.2)
-                            or (a_sqm > 450.0 and s_mean < 22.0 and 45.0 <= g_mean <= 130.0 and rect < 0.72)
+                            or (aspect > 3.5)
+                            or (a_sqm > 450.0 and s_mean < 22.0 and 40.0 <= g_mean <= 108.0 and rect < 0.72)
                         )
-                        is_bright_or_colored_roof = (g_mean > 150.0) or (s_mean >= 35.0 and g_mean > 90.0)
-                        if not is_road_like and rect >= 0.65 and (is_bright_or_colored_roof or rect >= 0.78):
+                        is_roof_tone = (g_mean > 115.0) or (s_mean >= 28.0 and g_mean > 85.0)
+                        if not is_road_like and rect >= 0.45 and is_roof_tone:
                             cf = float(c_data[i].item()) if c_data is not None and i < len(c_data) else 0.88
                             refined_buildings.append((m_np, tx, ty, round(float(np.clip(cf, 0.60, 0.99)), 3)))
         except Exception as exc:
@@ -585,15 +585,19 @@ def process_geotiff_cadastral(tif_path: str | Path, survey_id: str):
                 if area_sqm >= MIN_BUILDING_AREA_SQM:
                     building_entries.append((p_reg, area_sqm, perim_m, conf))
 
-    # Extract clean Road polygons from road_prob > 0.52 (broken free of shadow/grass tendrils)
+    # Extract clean Road polygons from road_prob > 0.52, subtracting detected buildings
     road_entries = []
+    bldg_union_geom = shapely.unary_union([b[0] for b in building_entries]).buffer(0) if building_entries else None
     road_bin = ((road_prob > 0.52) & valid_mask).astype(np.uint8)
     road_bin = cv2.morphologyEx(road_bin, cv2.MORPH_OPEN, np.ones((11, 11), np.uint8))
     road_bin = cv2.morphologyEx(road_bin, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
     for geom_dict, val in rasterio.features.shapes(road_bin, mask=road_bin, transform=scaled_transform):
         if int(val) != 1:
             continue
-        shp = shapely.make_valid(reproject(shapely.geometry.shape(geom_dict))).buffer(0).simplify(0.00002, preserve_topology=True)
+        shp = shapely.make_valid(reproject(shapely.geometry.shape(geom_dict))).buffer(0)
+        if bldg_union_geom is not None and not bldg_union_geom.is_empty:
+            shp = shp.difference(bldg_union_geom)
+        shp = shp.simplify(0.00002, preserve_topology=True)
         polys = list(shp.geoms) if isinstance(shp, shapely.geometry.MultiPolygon) else ([shp] if isinstance(shp, shapely.geometry.Polygon) else [])
         for p in polys:
             area_sqm, perim_m, _ = _compute_utm_metrics(p, utm_transformers)
